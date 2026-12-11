@@ -161,10 +161,24 @@ def lift_minecraft_ontology(vol: Volume, graph: CircuitGraph | None = None) -> d
             bb = _bbox(comp)
             span_x, span_z = bb[3] - bb[0] + 1, bb[5] - bb[2] + 1
             axis = "X" if span_x >= span_z else "Z"
-            y_layers = Counter(c[1] for c in comp if c in lock_nodes).most_common(4)
-            kind = "EncodedBinaryBus" if n_locks >= 8 else "RepeaterLockLatch"
+            y_layers = Counter(c[1] for c in comp if c in lock_nodes).most_common(6)
+            # Distinguish a true multi-bit stacked binary bus (>= 4 distinct Y/bit planes with repeater-to-repeater locks)
+            # from a single-plane comparator-locked repeater rail (common in MIS / tiled chest halls)
+            r2r_locks = sum(
+                1 for e in edges
+                if e["type"] == "REPEATER_LOCK"
+                and tuple(e["src"]) in comp and tuple(e["dst"]) in comp
+                and nodes[tuple(e["src"])]["block"] == "repeater"
+            )
+            if len(y_layers) >= 4 and r2r_locks >= 32:
+                kind = "EncodedBinaryBus"
+            elif n_locks >= 8:
+                kind = "RepeaterLockRail"
+            else:
+                kind = "RepeaterLockLatch"
             register(kind, comp, {
                 "lock_edges": n_locks,
+                "repeater_to_repeater_locks": r2r_locks,
                 "axis": axis,
                 "span_x": span_x,
                 "span_z": span_z,
@@ -480,7 +494,7 @@ def lift_minecraft_ontology(vol: Volume, graph: CircuitGraph | None = None) -> d
             "node_count": len(all_n),
             "bbox": _bbox(all_n),
         }
-        if kind == "EncodedBinaryBus":
+        if kind in ("EncodedBinaryBus", "RepeaterLockRail"):
             sub_entry["total_lock_edges"] = sum(c.props.get("lock_edges", 0) for c in clist)
             sub_entry["axes"] = sorted({c.props.get("axis", "?") for c in clist})
         elif kind == "FilterSlice":

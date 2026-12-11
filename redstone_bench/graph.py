@@ -348,14 +348,20 @@ def extract_circuit_graph(volume: Volume) -> CircuitGraph:
                     add_edge(far_back, coord, "SIGNAL_READ", through_block=True)
                     logic_adj[far_back].append((coord, 2))
 
-            # Side inputs (compare / subtract)
+            # Side inputs (compare / subtract): repeaters/comparators only feed side if pointing INTO coord (s_facing == sdir)
             for sdir in PERPENDICULAR.get(back_dir, ()):
                 spos = _add(coord, DIRS[sdir])
-                if spos in g.nodes and g.nodes[spos]["block"] in (
-                    "redstone_wire", "repeater", "comparator", "redstone_block"
-                ):
+                if spos not in g.nodes:
+                    continue
+                sblk = g.nodes[spos]["block"]
+                if sblk in ("redstone_wire", "redstone_block"):
                     add_edge(spos, coord, "SIGNAL_SIDE", mode=mode)
                     logic_adj[spos].append((coord, 2))
+                elif sblk in ("repeater", "comparator"):
+                    sf = blocks[spos].prop("facing", "north") or "north"
+                    if sf == sdir:
+                        add_edge(spos, coord, "SIGNAL_SIDE", mode=mode)
+                        logic_adj[spos].append((coord, 2))
 
             # Output to front node (or through solid block into adjacent nodes)
             if front_pos in g.nodes:
@@ -397,11 +403,13 @@ def extract_circuit_graph(volume: Volume) -> CircuitGraph:
                         if g.nodes[adj]["block"] == "hopper":
                             hopper_lock_sources[adj].append(coord)
 
-            # Side repeater locking
+            # Side repeater locking: only when side repeater/comparator actually outputs INTO coord (s_facing == sdir)
             for sdir in PERPENDICULAR.get(in_dir, ()):
                 spos = _add(coord, DIRS[sdir])
                 if spos in g.nodes and g.nodes[spos]["block"] in ("repeater", "comparator"):
-                    add_edge(spos, coord, "REPEATER_LOCK")
+                    sf = blocks[spos].prop("facing", "north") or "north"
+                    if sf == sdir:
+                        add_edge(spos, coord, "REPEATER_LOCK")
 
         # --- Observers: facing watches observed block; output is OPPOSITE facing ---
         elif name == "observer":
