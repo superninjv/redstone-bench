@@ -625,17 +625,22 @@ def verify_storage_sort(
                 max(0, after_pos.get(p, Counter())[it] - before_pos.get(p, Counter())[it])
                 for p in hopper_targets
             )
-            routed_ok = in_storage + in_buffer
+            # Locked delivery hoppers legitimately hold at most 1 buffered item each when storage chests exist;
+            # anything above that means items stalled inside a misoriented or permanently locked hopper.
+            allowed_buf = min(in_buffer, len(hopper_targets)) if storage_targets else in_buffer
+            stalled_in_hopper = in_buffer - allowed_buf
+            routed_ok = in_storage + allowed_buf
             still_in_input = max(0, after_pos.get(inject_world, Counter())[it] - before_pos.get(inject_world, Counter())[it])
-            other = qty - routed_ok - still_in_input - after_loose[it]
-            if routed_ok < qty:
-                misrouted_total += qty - routed_ok
+            other = qty - routed_ok - stalled_in_hopper - still_in_input - after_loose[it]
+            if routed_ok < qty or stalled_in_hopper > 0:
+                misrouted_total += max(qty - routed_ok, stalled_in_hopper)
             routing[it] = {
                 "injected": qty,
                 "configured_slice": True,
                 "routed_to_target": routed_ok,
                 "in_storage": in_storage,
-                "in_slice_hopper_buffer": in_buffer,
+                "in_slice_hopper_buffer": allowed_buf,
+                "stalled_in_hopper": stalled_in_hopper,
                 "still_in_input": still_in_input,
                 "loose_entities": after_loose[it],
                 "other_or_overflow": max(0, other),

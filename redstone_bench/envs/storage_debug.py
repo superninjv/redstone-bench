@@ -55,7 +55,7 @@ def inject_storage_bug(
     rng: random.Random,
     bug_type: str | None = None,
     near_pos: Coord | None = None,
-    near_radius: int = 5,
+    near_radius: int = 3,
 ) -> BugManifest:
     """Inject a realistic redstone/storage fault into a working .litematic and return ground truth."""
     vol = load_litematic(in_path)
@@ -236,7 +236,7 @@ class StorageDebugEnv:
         if self._task.target_slice_index is not None:
             slices, _ = detect_filter_slices(self._task.schematic_path)
             if 0 <= self._task.target_slice_index < len(slices):
-                near_pos = slices[self._task.target_slice_index].pos
+                near_pos = slices[self._task.target_slice_index].comparator_pos
         elif self._task.input_pos_local is not None:
             near_pos = self._task.input_pos_local
 
