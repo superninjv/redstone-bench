@@ -530,10 +530,10 @@ def lift_minecraft_ontology(vol: Volume, graph: CircuitGraph | None = None) -> d
         archetype = "crop_or_resource_farm"
     elif n_enc_locks >= 100 and n_containers >= 40:
         archetype = "encoded_storage_system"
-    elif n_crafters >= 1:
-        archetype = "autocrafting_system"
     elif n_containers >= 60 and (n_filters >= 4 or n_loaders >= 2):
         archetype = "bulk_or_chest_hall"
+    elif n_crafters >= 1:
+        archetype = "autocrafting_system"
     elif n_loaders >= 1 and n_filters >= 1 and n_unloaders == 0:
         archetype = "filtered_box_loader"
     elif n_unloaders >= 1 and n_unloaders >= n_loaders:
