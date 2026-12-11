@@ -23,6 +23,7 @@ from .configure import configure_litematic_filters, detect_filter_slices, load_i
 from .graph import extract_circuit_graph
 from .litematic import load_litematic
 from .mca import extract_world_box
+from .ontology import lift_minecraft_ontology
 from .oracle import OracleRunner, locationality_sweep, resolve_oracle_config, verify_farm, verify_storage_sort
 
 
@@ -318,6 +319,47 @@ def cmd_verify_farm(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_ontology(ont: dict) -> None:
+    cov = ont["coverage"]
+    sz = ont["size"]
+    print(f"=== ONTOLOGY: {ont['name']} ({sz[0]}x{sz[1]}x{sz[2]}) -> [{ont['archetype']}] ===")
+    print(
+        f"Coverage: {cov['explained_functional_nodes']:,}/{cov['total_functional_nodes']:,} "
+        f"({cov['coverage_ratio']:.1%}) | unexplained={cov['unexplained_top_blocks']}"
+    )
+    print("Subsystems:")
+    for s in ont["subsystems"]:
+        extras = {k: v for k, v in s.items() if k not in ("kind", "instance_count", "node_count", "bbox")}
+        print(f"  - {s['kind']} (x{s['instance_count']}, {s['node_count']:,} nodes, bbox={s['bbox']}) {extras or ''}")
+    if ont["contracts"]:
+        print("Top Contracts:")
+        for c in ont["contracts"][:8]:
+            print(f"  - {c['src']} --[{c['channel']} x{c['edge_count']}]--> {c['dst']}")
+
+
+def cmd_lift(args: argparse.Namespace) -> int:
+    if args.box:
+        parts = [int(x.strip()) for x in args.box.split(",")]
+        vol = extract_world_box(
+            args.path,
+            (parts[0], parts[1], parts[2]),
+            (parts[3], parts[4], parts[5]),
+            dimension=args.dimension,
+            name=args.name,
+        )
+    else:
+        vol = load_litematic(args.path)
+    ont = lift_minecraft_ontology(vol)
+    if args.json:
+        print(json.dumps(ont, indent=2))
+    else:
+        _print_ontology(ont)
+    if args.out:
+        with open(args.out, "w") as f:
+            json.dump(ont, f, indent=2)
+    return 0
+
+
 def _normalize_box_argv(argv: list[str]) -> list[str]:
     """Allow negative coordinate values after --box/--origin/--input/--afk without argparse treating `-` as a flag."""
     out: list[str] = []
@@ -405,6 +447,15 @@ def main(argv: list[str] | None = None) -> int:
     p_vf.add_argument("--shared-dir", help="Oracle world/scripts/shared dir (or REDSTONE_ORACLE_SHARED_DIR)")
     p_vf.add_argument("--json", action="store_true")
     p_vf.set_defaults(func=cmd_verify_farm)
+
+    p_lift = sub.add_parser("lift", help="Lift a .litematic or live .mca world box into the Level-2/3 functional ontology")
+    p_lift.add_argument("path", help="Path to .litematic file or Minecraft world directory (when --box is given)")
+    p_lift.add_argument("--box", help="Optional inclusive x1,y1,z1,x2,y2,z2 when lifting from a live .mca world")
+    p_lift.add_argument("--dimension", default="overworld", choices=["overworld", "nether", "end"])
+    p_lift.add_argument("--name", help="Label for lifted volume")
+    p_lift.add_argument("--out", help="Write ontology JSON to file")
+    p_lift.add_argument("--json", action="store_true")
+    p_lift.set_defaults(func=cmd_lift)
 
     raw_argv = sys.argv[1:] if argv is None else list(argv)
     args = ap.parse_args(_normalize_box_argv(raw_argv))

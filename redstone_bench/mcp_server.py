@@ -22,6 +22,7 @@ from .configure import configure_litematic_filters, detect_filter_slices
 from .graph import extract_circuit_graph
 from .litematic import load_litematic
 from .mca import extract_world_box
+from .ontology import lift_minecraft_ontology
 from .oracle import (
     OracleRunner,
     locationality_sweep,
@@ -159,6 +160,19 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "lift_ontology",
+        "description": "Lift a .litematic schematic or live .mca world box from raw blocks/netlist into the Level-2/3 functional ontology (EncodedBinaryBus, FilterSlice, ShulkerBoxLoader/Unloader, StorageBank, DropperElevator, WaterStreamBus, contracts, archetype, and coverage).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to .litematic file or world dir (if box is provided)"},
+                "box": {"type": "array", "items": {"type": "integer"}, "minItems": 6, "maxItems": 6},
+                "dimension": {"type": "string", "enum": ["overworld", "nether", "end"], "default": "overworld"},
+            },
+            "required": ["path"],
+        },
+    },
+    {
         "name": "patch_schematic",
         "description": "Surgically set or remove individual blocks (with exact blockstate properties) in a .litematic schematic without altering untouched NBT.",
         "inputSchema": {
@@ -283,6 +297,19 @@ def dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         vol = load_litematic(args["path"])
         p = args["pos"]
         return inspect_region_window(vol, (int(p[0]), int(p[1]), int(p[2])), radius=int(args.get("radius", 3)))
+
+    if name == "lift_ontology":
+        if args.get("box"):
+            b = args["box"]
+            vol = extract_world_box(
+                args["path"],
+                (int(b[0]), int(b[1]), int(b[2])),
+                (int(b[3]), int(b[4]), int(b[5])),
+                dimension=args.get("dimension", "overworld"),
+            )
+        else:
+            vol = load_litematic(args["path"])
+        return lift_minecraft_ontology(vol)
 
     if name == "patch_schematic":
         rems = [(int(c[0]), int(c[1]), int(c[2])) for c in args.get("remove_blocks", [])]
